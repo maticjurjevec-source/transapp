@@ -254,7 +254,7 @@ const DEMO=[
 ];
 
 const LS="dispecar_v2";
-const VERZIJA="1.1.2027 a";
+const VERZIJA="1.1.2027 b";
 
 // ===== TRAJNE NASTAVITVE: zrcaljenje v bazo, da prezivijo menjavo racunalnika =====
 const TRAJNI=/^(opomin_|razkladi_|povp_|lead_|isk_|kalk_nast|prazna_rocno|ai_predloge_|tabela_)/;
@@ -605,7 +605,39 @@ function JavljanjaPas({n,onShrani,showToast}){
   </div>;
 }
 
-function DispecarPlasca() {
+// Vrstica iz baze v obliko, ki jo uporablja aplikacija
+const mapNalog = (n) => ({
+  ...n,
+  id: n.id,
+  stevilkaNaloga: n.stevilka_naloga,
+  stranka: n.stranka,
+  blago: n.blago,
+  kolicina: n.kolicina,
+  teza: n.teza,
+  nakFirma: n.nak_firma,
+  nakKraj: n.nak_kraj,
+  nakNaslov: n.nak_naslov,
+  nakReferenca: n.nak_referenca,
+  nakDatum: n.nak_datum,
+  nakCas: n.nak_cas,
+  razFirma: n.raz_firma,
+  razKraj: n.raz_kraj,
+  razNaslov: n.raz_naslov,
+  razReferenca: n.raz_referenca,
+  razDatum: n.raz_datum,
+  razCas: n.raz_cas, postanki: n.postanki,
+  navodila: n.navodila,
+  kontaktEmail: n.kontakt_email||"",
+  originalBesedilo: n.original_besedilo||"",
+  emaili: n.emaili||"",
+  voznikId: n.voznik_id,
+  poslan: n.poslan_cas || n.created_at,
+  sprejetCas: n.sprejet_cas,
+  zakljucenCas: n.zakljucen_cas,
+  cmrSlike: [],
+});
+
+function DispecarPlasca({naZemljevid}) {
   const [st,setSt]=useState(initState);
   const [tab,setTab]=useState("nalogi");
   const [javOdprt,setJavOdprt]=useState(false);
@@ -708,36 +740,6 @@ function DispecarPlasca() {
         setVozniki(mapped);
       }
 
-      const mapNalog = (n) => ({
-        ...n,
-        id: n.id,
-        stevilkaNaloga: n.stevilka_naloga,
-        stranka: n.stranka,
-        blago: n.blago,
-        kolicina: n.kolicina,
-        teza: n.teza,
-        nakFirma: n.nak_firma,
-        nakKraj: n.nak_kraj,
-        nakNaslov: n.nak_naslov,
-        nakReferenca: n.nak_referenca,
-        nakDatum: n.nak_datum,
-        nakCas: n.nak_cas,
-        razFirma: n.raz_firma,
-        razKraj: n.raz_kraj,
-        razNaslov: n.raz_naslov,
-        razReferenca: n.raz_referenca,
-        razDatum: n.raz_datum,
-        razCas: n.raz_cas, postanki: n.postanki,
-        navodila: n.navodila,
-        kontaktEmail: n.kontakt_email||"",
-        originalBesedilo: n.original_besedilo||"",
-        emaili: n.emaili||"",
-        voznikId: n.voznik_id,
-        poslan: n.poslan_cas || n.created_at,
-        sprejetCas: n.sprejet_cas,
-        zakljucenCas: n.zakljucen_cas,
-        cmrSlike: [],
-      });
       setSt(s => ({
         ...s,
         nalogi: nalogi ? nalogi.map(mapNalog) : s.nalogi,
@@ -787,6 +789,29 @@ function DispecarPlasca() {
     const cmr = await naložiCMR(n.id);
     setSelNalog({...n, cmrSlike: cmr, _loading: false});
   };
+
+  // ===== ZEMLJEVID: klik na številko naloga odpre nalog =====
+  const odpriPoStevilki=async(stevilka)=>{
+    let n=(st.nalogi||[]).find(x=>x.stevilkaNaloga===stevilka);
+    if(!n){
+      const {data}=await supabase.from("nalogi").select("*, vozniki(id,ime,priimek,vozilo)").eq("stevilka_naloga",stevilka).limit(1);
+      if(!data||!data.length){showToast("Naloga "+stevilka+" ni bilo mogoče odpreti",true);return;}
+      n=mapNalog(data[0]);
+      setSt(p=>(p.nalogi||[]).some(x=>x.id===n.id)?p:{...p,nalogi:[...(p.nalogi||[]),n]});
+    }
+    odpriNalog(n);
+  };
+  const odpriRef=useRef(null); odpriRef.current=odpriPoStevilki;
+  useEffect(()=>{
+    const sporocilo=e=>{if(e.origin===window.location.origin&&e.data?.vrsta==="odpriNalog"&&/^NAL-\d{4}-\d+$/.test(e.data.stevilka||""))odpriRef.current(e.data.stevilka);};
+    window.addEventListener("message",sporocilo);
+    const iz=new URLSearchParams(window.location.search).get("nalog");      // povezava z zemljevida v svojem oknu
+    if(iz){window.history.replaceState(null,"",window.location.pathname);if(/^NAL-\d{4}-\d+$/.test(iz))odpriRef.current(iz);}
+    return ()=>window.removeEventListener("message",sporocilo);
+  },[]);
+  // Zemljevid ostane odprt pod nalogom, da se po zaprtju vrneš na isto mesto
+  const zemOdprt=tab==="zemljevid",zemSkrit=!!selNalog||!!modal;
+  useEffect(()=>{naZemljevid({odprt:zemOdprt,skrit:zemSkrit,nazaj:()=>setTab("nalogi")});},[zemOdprt,zemSkrit,naZemljevid]);
 
   // Izbriši CMR dokument (iz baze + storage)
   const izbrisiCMR = async (cmr) => {
@@ -1476,7 +1501,6 @@ if(editId){if(window.confirm("Posodobim nalog z novimi podatki?\n\nV redu = poso
         {tab==="nalogi"&&<NalogiTab onPotrdi={(id)=>spremenStatus(id,"nov")} showToast={showToast} nalogi={st.nalogi} vozniki={vozniki} onSelect={odpriNalog} openNovNalog={openNovNalog} onEdit={urediNalog} onDelete={izbrisiNalog} onAssign={dodelijNalog} onKopiraj={kopirajZaVoznika} onZaFakturo={(id)=>spremenStatus(id,"za_fakturo")} onFakturirano={(id)=>spremenStatus(id,"fakturirano")} onVrni={(id)=>spremenStatus(id,"zakljucen")}/>}
         {tab==="ai"&&<AiIskalnikTab nalogi={st.nalogi} vozniki={vozniki} onSelect={odpriNalog} showToast={showToast}/>}
         {tab==="tedenski"&&<TedenskiPregledTab nalogi={st.nalogi} vozniki={vozniki} onSelect={odpriNalog} showToast={showToast}/>}{tab==="poti"&&<PotiTab showToast={showToast}/>}
-        {tab==="zemljevid"&&<ZemljevidTab onNazaj={()=>setTab("nalogi")}/>}
         {tab==="vozniki"&&<VoznikiTab nalogi={st.nalogi} vozniki={vozniki} onSelect={odpriNalog} showToast={showToast} gpsVozila={gpsVozila} onReload={naložiPodatke}/>}
         {tab==="obracuni"&&<ObracuniTab obracuni={st.obracuni} nalogi={st.nalogi} onSelect={setSelObracun}/>}
         {tab==="finance"&&<FinanceTab st={st} upd={upd} showToast={showToast} supabase={supabase} setActiveTab={setTab}/>}
@@ -2753,7 +2777,7 @@ function GpsTab({nalogi,vozniki}){
     return {ime:sur,opomba:""};
   };
   const list=vsa.filter(v=>!q||((v.reg_tablica||"")+" "+(v.voznik||"")+" "+(imeVoznika(v).ime||"")+" "+(v.lokacija||"")).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>((opozorilo(b)?1:0)-(opozorilo(a)?1:0)));
-  const vozi=vsa.filter(v=>v.hitrost>0).length;  
+  const brezS=v=>!v.cas||Date.now()-new Date(v.cas).getTime()>7*86400000; const brezSig=vsa.filter(brezS).length; const vozi=vsa.filter(v=>v.hitrost>0&&!brezS(v)).length;  
   return (<div>
     <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:12}}>
       <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Isci vozilo, voznika ali kraj..." style={{flex:1,padding:"10px 14px",border:"1px solid #e2e8f0",borderRadius:10,fontSize:14,outline:"none"}}/>
@@ -2761,16 +2785,16 @@ function GpsTab({nalogi,vozniki}){
     </div>
     {vsa.length>0&&<div style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
       <span style={{background:"#dcfce7",color:"#15803d",padding:"4px 12px",borderRadius:20,fontSize:12,fontWeight:800}}>V voznji: {vozi}</span>
-      <span style={{background:"#f1f5f9",color:"#0f2744",padding:"4px 12px",borderRadius:20,fontSize:12,fontWeight:800}}>Stoji: {vsa.length-vozi}</span>{vsa.filter(v=>opozorilo(v)).length>0&&<span style={{background:"#fef2f2",color:"#b91c1c",padding:"4px 12px",borderRadius:20,fontSize:12,fontWeight:800}}>Opozorila: {vsa.filter(v=>opozorilo(v)).length}</span>}
+      <span style={{background:"#f1f5f9",color:"#0f2744",padding:"4px 12px",borderRadius:20,fontSize:12,fontWeight:800}}>Stoji: {vsa.length-vozi-brezSig}</span>{brezSig>0&&<span title={vsa.filter(brezS).map(v=>v.reg_tablica).join(", ")} style={{background:"#f8fafc",color:"#64748b",border:"1px dashed #cbd5e1",padding:"4px 12px",borderRadius:20,fontSize:12,fontWeight:800}}>Brez signala: {brezSig}</span>}{vsa.filter(v=>opozorilo(v)).length>0&&<span style={{background:"#fef2f2",color:"#b91c1c",padding:"4px 12px",borderRadius:20,fontSize:12,fontWeight:800}}>Opozorila: {vsa.filter(v=>opozorilo(v)).length}</span>}
       {osv&&<span style={{color:"#94a3b8",fontSize:12,alignSelf:"center"}}>Osvezeno ob {osv.toLocaleTimeString("sl-SI",{hour:"2-digit",minute:"2-digit"})}</span>}<span title="Verzija aplikacije - ce se ne ujema z zadnjo, brskalnik se vedno vrti staro" style={{color:"#cbd5e1",fontSize:11,alignSelf:"center",marginLeft:"auto",fontFamily:"monospace"}}>{"v "+VERZIJA}</span>
     </div>}
     {nap&&<div style={{background:"#fef2f2",color:"#b91c1c",border:"1px solid #fecaca",borderRadius:10,padding:14,marginBottom:12,fontSize:13}}>Napaka: {nap}</div>}
     {load&&!d&&<div style={{textAlign:"center",color:"#94a3b8",padding:40}}>Nalagam pozicije...</div>}
-    {list.map(v=>(<div key={v.id} onClick={()=>setOdpV(p=>({...p,[v.id]:!p[v.id]}))} style={{cursor:"pointer",textAlign:"left",background:"#fff",borderRadius:12,padding:14,marginBottom:10,boxShadow:"0 1px 3px rgba(0,0,0,0.06)",borderLeft:v.hitrost>0?"4px solid #22c55e":"4px solid #cbd5e1"}}>
+    {list.map(v=>(<div key={v.id} onClick={()=>setOdpV(p=>({...p,[v.id]:!p[v.id]}))} style={{cursor:"pointer",textAlign:"left",background:"#fff",borderRadius:12,padding:14,marginBottom:10,boxShadow:"0 1px 3px rgba(0,0,0,0.06)",borderLeft:v.hitrost>0&&!brezS(v)?"4px solid #22c55e":"4px solid #cbd5e1"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
         <div style={{fontSize:16,fontWeight:800,color:"#0f2744"}}>{v.reg_tablica||"?"}</div>
         <div style={{display:"flex",gap:6,alignItems:"center"}}>
-          {v.hitrost>0?<span style={{background:"#dcfce7",color:"#15803d",padding:"3px 10px",borderRadius:20,fontSize:12,fontWeight:800}}>{Math.round(v.hitrost)} km/h</span>:<span style={{background:"#f1f5f9",color:"#64748b",padding:"3px 10px",borderRadius:20,fontSize:12,fontWeight:800}}>stoji</span>}
+          {brezS(v)?<span style={{background:"#f8fafc",color:"#64748b",border:"1px dashed #cbd5e1",padding:"3px 10px",borderRadius:20,fontSize:12,fontWeight:800}}>brez signala</span>:v.hitrost>0?<span style={{background:"#dcfce7",color:"#15803d",padding:"3px 10px",borderRadius:20,fontSize:12,fontWeight:800}}>{Math.round(v.hitrost)} km/h</span>:<span style={{background:"#f1f5f9",color:"#64748b",padding:"3px 10px",borderRadius:20,fontSize:12,fontWeight:800}}>stoji</span>}
           {v.drzava&&<span style={{background:"#eff6ff",color:"#2563eb",padding:"3px 10px",borderRadius:20,fontSize:12,fontWeight:800}}>{v.drzava}</span>}
         </div>
       </div>
@@ -6684,7 +6708,8 @@ const s={
 
 export default function TransApp(){
   const [pripravljen,setPripravljen]=useState(false);
+  const [zem,setZem]=useState({odprt:false,skrit:false});
   useEffect(()=>{ sinhronizirajNastavitve().then(()=>setPripravljen(true)); },[]);
   if(!pripravljen) return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"system-ui,-apple-system,sans-serif",color:"#64748b",fontSize:14}}>Nalagam nastavitve...</div>;
-  return <DispecarPlasca/>;
+  return <><DispecarPlasca naZemljevid={setZem}/>{zem.odprt&&<ZemljevidTab skrit={zem.skrit} onNazaj={zem.nazaj}/>}</>;
 }
