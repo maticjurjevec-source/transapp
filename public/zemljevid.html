@@ -50,7 +50,7 @@ button[aria-pressed=true]{background:var(--pol);color:var(--naPol);border-color:
 .prazno{padding:14px;color:var(--mute)}
 main{position:relative;min-width:0}
 #karta{position:absolute;inset:0}
-#pod{position:absolute;right:12px;bottom:34px;width:min(350px,calc(100% - 24px));max-height:calc(100% - 130px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #12263f2e;padding:12px 14px;display:none}
+#pod{position:absolute;z-index:10;right:12px;bottom:34px;width:min(350px,calc(100% - 24px));max-height:calc(100% - 130px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #12263f2e;padding:12px 14px;display:none}
 #pod h3{margin:0 40px 2px 0;font-size:17px}
 #pod p{margin:4px 0}#pod .x{position:absolute;right:8px;top:8px}
 #pod h4{margin:10px 0 2px;font-size:13px;color:var(--mute)}
@@ -75,7 +75,7 @@ main{position:relative;min-width:0}
 .ovoj{overflow-x:auto}.tb{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.35}.tb th{text-align:left;font-size:12.5px;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.tb th:first-child,.tb td:first-child{padding-left:14px}
 .tb tr.tv{cursor:pointer}.tb tr.tv:hover{background:var(--hov)}.tb tr.izb{background:var(--izb)}.tb td>button.ime{all:unset;cursor:pointer;font-weight:600;white-space:nowrap}.tb td>button.ime:focus-visible{outline:3px solid #7fb0ff;outline-offset:2px}.tb td>button.ime .pika{display:inline-block;margin-right:7px;vertical-align:1px}.tb small{display:block;color:var(--mute);font-size:12.5px}.tb small.ok{color:var(--tOk)}.tb .odstr{font-size:12.5px;padding:2px 7px;min-height:28px;margin:0 4px 4px 0}.tb .ura{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
 /* ===== TEME ===== */
-#seznam h2,#pod h3,h1{font-family:var(--nas)}h1{white-space:nowrap}.top{flex-wrap:wrap}.top button{flex:1}[data-s=kartice] .top h1,[data-s=zgosceno] .top h1{flex:1 0 100%}[data-s^=tab] .top button{flex:none}
+#seznam h2,#pod h3,h1{font-family:var(--nas)}h1{white-space:nowrap}.top{flex-wrap:wrap}.top button{flex:1}.top h1{flex:1!important}.top #osvezi{flex:none}#vec{border-top:1px solid var(--line);margin-top:9px;padding-top:1px}#sloji{flex-wrap:wrap!important}.nalL{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer;color:var(--ink);white-space:nowrap}.nalL:hover,.nalL:focus-visible{text-decoration-style:solid;background:var(--dopB);color:var(--dopT);border-radius:3px}[data-s^=tab] .top button{flex:none}
 [data-t] button,[data-t] input,[data-t] select{color:var(--ink)}[data-t] button,[data-t] input,[data-t] select,[data-t] .zas select,[data-t] .par select{background-color:var(--bg)}[data-t] .v,[data-t] .tb button.ime{background-color:transparent}
 [data-t] button:not(.m):hover{background-color:var(--hov)}[data-t] button[aria-pressed=true],[data-t] .glavni{background-color:var(--pol);color:var(--naPol);border-color:var(--pol)}[data-t] .glavni:hover{background-color:var(--polH)}[data-t] .v.izb{background-color:var(--izb)}[data-t] .tb button.ime:hover{background-color:transparent}
 [data-t] button.m{color:#fff;background-color:var(--mb)}[data-t] .m.vozi{--mb:var(--vozi)}[data-t] .m.delo{--mb:var(--delo)}[data-t] .m.prost{--mb:var(--prost)}[data-t] .m.star{--mb:var(--star)}[data-t] .m.tovor{--mb:var(--tovor)}[data-t] .m.mes,[data-t] .m.tocka{--mb:#12263f}[data-t] .m.zamN{--mb:#b01212}[data-t] .m.vpr{--mb:#8a5a00}[data-t] .m.bo{--mb:#fff;color:#9a4509}[data-t] .m.ne{--mb:#fff;color:#5b21b6}
@@ -100,11 +100,14 @@ main{position:relative;min-width:0}
 <body>
 <aside>
   <header>
-    <div class="top"><h1>Zemljevid vozil</h1><button id="razd">Razdalja</button><button id="videz">Videz</button><button id="osvezi">Osveži</button></div>
+    <div class="top"><h1>Zemljevid vozil</h1><button id="osvezi">Osveži</button></div>
     <div id="cas" aria-live="polite">Nalagam …</div>
     <input id="isci" type="search" placeholder="Tablica, voznik, kraj, stranka" aria-label="Iskanje">
-    <div class="filt" id="filt"></div>
     <div class="filt" id="sloji"></div>
+    <div id="vec" hidden>
+      <div class="filt" id="filt"></div>
+      <div class="filt"><button id="razd">Razdalja</button><button data-vse>Pokaži vse</button><button data-mere>Vozila in mere</button><button id="videz">Videz</button></div>
+    </div>
   </header>
   <div id="napaka" role="alert"></div>
   <div id="seznam"></div>
@@ -840,11 +843,34 @@ if(!KARTE_URL[kartaK()])nastaviKarto();
 karta.on('zoomend',()=>risiOznake());
 const narisiPot=g=>{potG=g?{type:'Feature',properties:{},geometry:g}:prazna;karta.getSource('pot')?.setData(potG)};
 let oznake=[];
-function oznaka(razred,napis,naslov,lat,lon,klik){
-  const e=document.createElement('button');e.className='m '+razred;e.textContent=napis;e.title=naslov;e.setAttribute('aria-label',naslov);
-  e.onclick=x=>{x.stopPropagation();klik()};
-  oznake.push(new maplibregl.Marker({element:e}).setLngLat([lon,lat]).addTo(karta));
+let cakajo=[];            // oznake se najprej zberejo, nato postavijo
+const en=(sk,tip,id)=>({sk,tip,id}),vec_=(sk,l)=>({sk,l});
+function oznaka(razred,napis,naslov,lat,lon,kaj){cakajo.push({razred,napis,naslov,lat,lon,kaj})}
+const SKL={'Vozila':['vozilo','vozili','vozila','vozil'],'Tovori brez vozila':['tovor','tovora','tovori','tovorov'],'Prazna v tujini':['prazno','prazni','prazna','praznih'],'Razkladi':['razklad','razklada','razkladi','razkladov'],'Nakladi':['naklad','naklada','nakladi','nakladov'],'Za potrditev':['za potrditev','za potrditev','za potrditev','za potrditev']};
+const stej=(n,sk)=>{const o=SKL[sk],h=n%100;return n+' '+o[h===1?0:h===2?1:h===3||h===4?2:3]};
+const elem=o=>o.kaj.l||[{tip:o.kaj.tip,id:o.kaj.id,a:o.napis,b:o.naslov}];
+function zdruziG(g){       // več oznak na istem mestu: ena s skupnim seznamom
+  const r=Object.keys(SKL).map(sk=>{const vid=new Set;return {sk,l:g.filter(o=>o.kaj.sk===sk).flatMap(elem).filter(x=>{const k=x.tip+x.id+x.a;return vid.has(k)?false:vid.add(k)})}}).filter(x=>x.l.length);
+  const zam=g.some(o=>o.razred.includes('zamN')),f=g.find(o=>o.kaj.sk==='Vozila')||g[0];
+  return {g,r,lat:f.lat,lon:f.lon,razred:(zam?'zamN':'mes')+(g.some(o=>/\bizb\b/.test(o.razred))?' izb':''),napis:r.map(x=>stej(x.l.length,x.sk)).join(', ')+(zam?', zamuja':''),naslov:r.map(x=>x.sk+': '+x.l.map(y=>y.a).join('; ')).join('\n')}
 }
+function postaviOznake(){
+  const skl=o=>{const p=karta.project([o.lon,o.lat]),w=/\bm?tocka\b/.test(o.razred)?26:o.napis.length*6.9+20;return {x:p.x-w/2,y:p.y-13,w,h:26}};
+  const sekata=(a,b)=>{const x=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),y=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);return x>0&&y>0&&x*y>.15*Math.min(a.w*a.h,b.w*b.h)};
+  const tocke=cakajo.filter(o=>typeof o.kaj==='function');let l=cakajo.filter(o=>typeof o.kaj!=='function');cakajo=[];
+  for(let sp=true;sp;){sp=false;
+    for(let i=0;i<l.length&&!sp;i++)for(let j=i+1;j<l.length;j++)if(sekata(skl(l[i]),skl(l[j]))){const g=[...(l[i].g||[l[i]]),...(l[j].g||[l[j]])];l.splice(j,1);l[i]=zdruziG(g);sp=true;break}}
+  for(const o of [...l,...tocke]){
+    const e=document.createElement('button');e.className='m '+o.razred;e.textContent=o.napis;e.title=o.naslov;e.setAttribute('aria-label',o.naslov);
+    e.onclick=x=>{x.stopPropagation();typeof o.kaj==='function'?o.kaj():o.r?oknoMesta(o):o.kaj.l?skupina(o.kaj.naslov||o.kaj.sk,o.kaj.l):izberi(o.kaj.tip,o.kaj.id)};
+    oznake.push(new maplibregl.Marker({element:e}).setLngLat([o.lon,o.lat]).addTo(karta))}
+}
+const gumbS=x=>`<button class="v" data-${x.tip==='x'?'x2':x.tip}="${esc(x.id)}"><b>${esc(x.a)}</b><small>${esc(x.b)}</small></button>`;
+let mestoG=[];
+function oknoMesta(o){
+  if(rac)return skupina('',o.r[0].l);
+  mestoG=o.g;const dalec=o.g.some(x=>km(x,o.g[0])>1),v=vozila.find(v=>v.id===o.r.find(x=>x.sk==='Vozila')?.l[0].id);
+  okno(`<h3>${esc(!dalec&&v?.g.lokacija||'Na tem območju')}</h3>${dalec?'<p><button data-priblizaj>Približaj in razdeli</button></p>':''}`+o.r.map(x=>`<h4>${esc(x.sk)} (${x.l.length})</h4>`+x.l.map(gumbS).join('')).join(''))}
 const ustreza=t=>{const q=$('isci').value.trim().toLowerCase();return !q||t.toLowerCase().includes(q)||norm(t).includes(norm(q))};
 const besediloN=n=>[n.stevilka_naloga,n.stranka,n.nak_kraj,n.raz_kraj,n.nak_firma,n.raz_firma].join(' ');
 const vidnaX=()=>sloj.tuj||filter==='tuj'?tujina.filter(x=>ustreza([x.v?.reg,x.v?.ime,krajX(x),x.n&&besediloN(x.n)].join(' '))):[];
@@ -864,27 +890,28 @@ function risiOznake(){
   for(const [tip,r,N,O] of [['razklad','raz','Razklad',['razklada','razkladi','razkladov']],['naklad','nak','Naklad',['naklada','nakladi','nakladov']]])if(sloj[r]){
     const l=vsiP(tip).filter(x=>x.p.geo&&!naK.has(x.p.id)&&!(izb?.tip==='v'&&izb.id===x.v?.id)&&(tip==='razklad'||x.v||!sloj.tovor||filter==='tuj')).map(x=>({...x,lat:x.p.geo.lat,lon:x.p.geo.lon})),ime=x=>x.n.nak_kraj+' - '+x.p.kraj,imeN=x=>x.p.kraj+' - '+x.n.raz_kraj,im=tip==='naklad'?imeN:ime;
     for(const g of skupine(l,24)){const f=g.c[0],c=g.c.length,raz=g.c.every(x=>x.v)?'delo':'tovor';
-      c===1?oznaka(raz,N+' '+(f.p.dvor?'na dvorišču':datum(f.p.datum)),N+' '+im(f)+', '+(f.v?f.v.reg:'brez vozila'),f.lat,f.lon,()=>izberi(f.v?'v':'t',(f.v||f.t).id))
-      :oznaka(raz,c+' '+O[c===2?0:c<5?1:2],g.c.map(im).join('\n'),f.lat,f.lon,()=>skupina(tip==='naklad'?'Nakladi':'Razkladi',g.c.map(x=>({tip:x.v?'v':'t',id:(x.v||x.t).id,a:im(x),b:(x.v?x.v.reg:'brez vozila')+', '+datum(x.p.datum,x.p.cas)}))))}
+      c===1?oznaka(raz,N+' '+(f.p.dvor?'na dvorišču':datum(f.p.datum)),N+' '+im(f)+', '+(f.v?f.v.reg:'brez vozila'),f.lat,f.lon,en(tip==='naklad'?'Nakladi':'Razkladi',f.v?'v':'t',(f.v||f.t).id))
+      :oznaka(raz,c+' '+O[c===2?0:c<5?1:2],g.c.map(im).join('\n'),f.lat,f.lon,vec_(tip==='naklad'?'Nakladi':'Razkladi',g.c.map(x=>({tip:x.v?'v':'t',id:(x.v||x.t).id,a:im(x),b:(x.v?x.v.reg:'brez vozila')+', '+datum(x.p.datum,x.p.cas)}))))}
   }
-  for(const v of vv)for(const c of v.cak)if(c.p.geo)oznaka(c.zam?'zamN':'vpr',(c.zam?'Zamuja naklad ':'Naloženo? ')+v.reg,p_op(c.p,v),c.p.geo.lat,c.p.geo.lon,()=>izberi('v',v.id));
-  for(const v of vv)for(const p of v.cakR)if(p.geo)oznaka(rocnoR[p.id]?'zamN':'vpr',(rocnoR[p.id]?'Zamuja razklad ':'Razloženo? ')+v.reg,'Razklad '+p.kraj+', '+datum(p.datum,p.cas)+', '+v.reg+' '+v.ime,p.geo.lat,p.geo.lon,()=>izberi('v',v.id));
+  for(const v of vv)for(const c of v.cak)if(c.p.geo)oznaka(c.zam?'zamN':'vpr',(c.zam?'Zamuja naklad ':'Naloženo? ')+v.reg,p_op(c.p,v),c.p.geo.lat,c.p.geo.lon,en('Za potrditev','v',v.id));
+  for(const v of vv)for(const p of v.cakR)if(p.geo)oznaka(rocnoR[p.id]?'zamN':'vpr',(rocnoR[p.id]?'Zamuja razklad ':'Razloženo? ')+v.reg,'Razklad '+p.kraj+', '+datum(p.datum,p.cas)+', '+v.reg+' '+v.ime,p.geo.lat,p.geo.lon,en('Za potrditev','v',v.id));
   if(sloj.tovor){
     const l=vidniT().map(t=>{const p=(rocnoN[t.id]===true&&t.post.find(p=>p.geo&&p.tip==='razklad'))||t.post.find(p=>p.geo);return p&&{t,p,lat:p.geo.lat,lon:p.geo.lon}}).filter(Boolean);
     for(const s of skupine(l,24)){const f=s.c[0];
-      s.c.length===1?oznaka((zamT(f.t)?'zamN':'tovor')+(izb?.id===f.t.id?' izb':''),dvor[f.t.id]?'Na dvorišču':(f.p.tip==='naklad'?zamT(f.t)?'Zamuja naklad ':'Naklad ':'Razklad ')+datum(f.p.datum),'Brez vozila: '+f.t.n.nak_kraj+' - '+f.t.n.raz_kraj,f.lat,f.lon,()=>izberi('t',f.t.id))
-      :oznaka(s.c.some(x=>zamT(x.t))?'zamN':'tovor',s.c.length+(s.c.every(x=>dvor[x.t.id])?' na dvorišču':' tovori')+(s.c.some(x=>zamT(x.t))?', zamuja':''),s.c.map(x=>x.t.n.nak_kraj+' - '+x.t.n.raz_kraj).join('\n'),f.lat,f.lon,()=>skupina('Tovori brez vozila',s.c.map(x=>({tip:'t',id:x.t.id,a:x.t.n.nak_kraj+' - '+x.t.n.raz_kraj,b:'naklad '+datum(x.t.n.nak_datum,x.t.n.nak_cas)}))))}
+      s.c.length===1?oznaka((zamT(f.t)?'zamN':'tovor')+(izb?.id===f.t.id?' izb':''),dvor[f.t.id]?'Na dvorišču':(f.p.tip==='naklad'?zamT(f.t)?'Zamuja naklad ':'Naklad ':'Razklad ')+datum(f.p.datum),'Brez vozila: '+f.t.n.nak_kraj+' - '+f.t.n.raz_kraj,f.lat,f.lon,en('Tovori brez vozila','t',f.t.id))
+      :oznaka(s.c.some(x=>zamT(x.t))?'zamN':'tovor',s.c.length+(s.c.every(x=>dvor[x.t.id])?' na dvorišču':' tovori')+(s.c.some(x=>zamT(x.t))?', zamuja':''),s.c.map(x=>x.t.n.nak_kraj+' - '+x.t.n.raz_kraj).join('\n'),f.lat,f.lon,vec_('Tovori brez vozila',s.c.map(x=>({tip:'t',id:x.t.id,a:x.t.n.nak_kraj+' - '+x.t.n.raz_kraj,b:'naklad '+datum(x.t.n.nak_datum,x.t.n.nak_cas)}))))}
   }
   for(const s of skupine(vidnaX().filter(x=>x.geo).map(x=>({x,lat:x.geo.lat,lon:x.geo.lon})),24)){const f=s.c[0],x=f.x;
-    s.c.length===1?oznaka((x.ozn?'bo':'ne')+(x.v?'':' br')+(izb?.id===x.id?' izb':''),(x.v?x.v.reg:'Brez vozila')+', '+(x.zdaj?'zdaj':dejPrazno(x)?datum(iso(new Date(dejPrazno(x)))):datum(x.datum))+(z=>z&&(z.l||z.polno)?z.polno?', polno':', '+eno(z.prosto)+' LDM prosto':'')(zasX(x)),(x.ozn?'Prazno: ':x.vmesni?'Vmesni razklad: ':'Neoznačen razklad: ')+krajX(x)+', '+datX(x),f.lat,f.lon,()=>izberi('x',x.id))
-    :oznaka((s.c.some(y=>y.x.ozn)?'bo':'ne')+(s.c.some(y=>y.x.id===izb?.id)?' izb':''),s.c.length+' razkladi',s.c.map(y=>krajX(y.x)).join('\n'),f.lat,f.lon,()=>skupina('Prazna v tujini',s.c.map(y=>({tip:'x',id:y.x.id,a:krajX(y.x)+', '+(y.x.v?y.x.v.reg:'brez vozila'),b:datum(y.x.datum,y.x.cas)}))))}
+    s.c.length===1?oznaka((x.ozn?'bo':'ne')+(x.v?'':' br')+(izb?.id===x.id?' izb':''),(x.v?x.v.reg:'Brez vozila')+', '+(x.zdaj?'zdaj':dejPrazno(x)?datum(iso(new Date(dejPrazno(x)))):datum(x.datum))+(z=>z&&(z.l||z.polno)?z.polno?', polno':', '+eno(z.prosto)+' LDM prosto':'')(zasX(x)),(x.ozn?'Prazno: ':x.vmesni?'Vmesni razklad: ':'Neoznačen razklad: ')+krajX(x)+', '+datX(x),f.lat,f.lon,en('Prazna v tujini','x',x.id))
+    :oznaka((s.c.some(y=>y.x.ozn)?'bo':'ne')+(s.c.some(y=>y.x.id===izb?.id)?' izb':''),s.c.length+' razkladi',s.c.map(y=>krajX(y.x)).join('\n'),f.lat,f.lon,vec_('Prazna v tujini',s.c.map(y=>({tip:'x',id:y.x.id,a:krajX(y.x)+', '+(y.x.v?y.x.v.reg:'brez vozila'),b:datum(y.x.datum,y.x.cas)}))))}
   for(const s of skupine(vv,26)){const v=s.c[0];
-    s.c.length===1?oznaka(v.stanje+(izb?.id===v.id?' izb':''),v.reg+(dopustZdaj(v)?', dopust':''),v.reg+' '+v.ime+', '+opisStanja(v)+(v.dop.length?', '+opisDop(v):''),v.lat,v.lon,()=>izberi('v',v.id))
-    :oznaka((s.c.every(x=>x.stanje===v.stanje)?v.stanje:'mes')+(s.c.some(x=>x.id===izb?.id)?' izb':''),s.c.length+' vozil',s.c.map(x=>x.reg+' '+x.ime).join('\n'),v.lat,v.lon,()=>skupina(v.g.lokacija||'Vozila',s.c.map(x=>({tip:'v',id:x.id,a:x.reg+' '+x.ime,b:opisStanja(x)+(x.dop.length?', '+opisDop(x):'')}))))}
+    s.c.length===1?oznaka(v.stanje+(izb?.id===v.id?' izb':''),v.reg+(dopustZdaj(v)?', dopust':''),v.reg+' '+v.ime+', '+opisStanja(v)+(v.dop.length?', '+opisDop(v):''),v.lat,v.lon,en('Vozila','v',v.id))
+    :oznaka((s.c.every(x=>x.stanje===v.stanje)?v.stanje:'mes')+(s.c.some(x=>x.id===izb?.id)?' izb':''),s.c.length+' vozil',s.c.map(x=>x.reg+' '+x.ime).join('\n'),v.lat,v.lon,({sk:'Vozila',naslov:v.g.lokacija,l:s.c.map(x=>({tip:'v',id:x.id,a:x.reg+' '+x.ime,b:opisStanja(x)+(x.dop.length?', '+opisDop(x):'')}))}))}
   if(izb?.tip==='v'){const v=vozila.find(x=>x.id===izb.id),m=new Map();
     v?.post.forEach((p,i)=>{if(p.geo){const k=p.geo.lat.toFixed(3)+p.geo.lon.toFixed(3);m.has(k)?m.get(k).push([p,i]):m.set(k,[[p,i]])}});
     for(const l of m.values())oznaka('tocka',l.map(x=>x[1]+1).join(', '),l.map(([p,i])=>(i+1)+'. '+p.tip+' '+p.kraj+', '+datum(p.datum,p.cas)).join('\n'),l[0][0].geo.lat,l[0][0].geo.lon,()=>$('post'+l[0][1])?.scrollIntoView({block:'nearest'}))}
   if(rac)rac.t.forEach((t,i)=>t.geo&&oznaka('tocka',crka(i),t.naziv||t.txt,t.geo.lat,t.geo.lon,()=>{rac.akt=i;risiRac()}));
+  postaviOznake();
 }
 const ob=t=>{if(!t.length)return;const b=new maplibregl.LngLatBounds();t.forEach(x=>b.extend([x.lon,x.lat]));const odprt=pod.style.display==='block',sirok=innerWidth>1000,vis=karta.getContainer().clientHeight;karta.fitBounds(b,{padding:odprt?(sirok?{top:70,bottom:70,left:70,right:400}:{top:36,left:50,right:50,bottom:Math.round(vis*.55)}):Math.min(70,vis/5),maxZoom:11,duration:600})};
 const vsiP=tip=>[...vozila.filter(v=>ustreza([v.reg,v.ime,v.g.lokacija,...v.nn.map(besediloN)].join(' '))).flatMap(v=>v.post.filter(p=>p.tip===tip).map(p=>({p,v,n:p.nalog}))),
@@ -972,10 +999,13 @@ const razD=t=>t.post.filter(p=>p.tip==='razklad'&&p.datum).sort(poCasu)[0];
 const vrstaD=t=>{const r=razD(t),p=r&&r.datum<iso(new Date());return `<small${p?' class="pozno"':''}>na dvorišču od ${datum(iso(new Date(dvor[t.id].t)))}, razklad ${datum(r?.datum,r?.cas)}${p?' zamuja '+dniB(dniZ(r.datum)):''}</small>`};
 const naslovD=d=>{const x=d.map(t=>tovorN(t.n)),l=x.reduce((a,b)=>a+b.ldm,0),g=x.reduce((a,b)=>a+b.kg,0);return `Na dvorišču (${d.length})${l?', '+eno(l)+' LDM':''}${g?', '+eno(g/1000)+' t':''}`};
 const karticaT=t=>`<button class="v${izb?.id===t.id?' izb':''}" data-t="${esc(t.id)}"><span class="r"><i class="pika k tovor"></i><b>${esc(t.n.nak_kraj)} - ${esc(t.n.raz_kraj)}</b></span>${dvor[t.id]?vrstaD(t):`<small${zamT(t)?' class="pozno"':''}>naklad ${datum(t.n.nak_datum,t.n.nak_cas)}${zamT(t)?' zamuja '+dniB(zamT(t)):''}, razklad ${datum(t.n.raz_datum,t.n.raz_cas)}</small>`}<small>${esc(t.n.stranka)}, ${esc(t.n.stevilka_naloga)}</small>${rocnoN[t.id]===true?'<small class="ok">naloženo, vozilo ni izbrano</small>':''}${(d=>d?`<small class="ok">izbran za ${esc(d)}</small>`:'')(drugjeN(t.id,{id:'-',n:{id:'-'}}))}</button>`;
+let vecO=(()=>{try{return localStorage.getItem('zemljevid_vec')==='1'}catch{return false}})();
 function risi(){
   const st=s=>vozila.filter(v=>v.stanje===s).length;
-  $('filt').innerHTML=[['vsi','Vsa '+vozila.length],['vozi','Vozijo '+st('vozi')],['delo','Stojijo, imajo nalog '+st('delo')],['prost','Brez naloga '+st('prost')],['tuj','Prazna v tujini '+tujina.filter(x=>x.ozn).length+(tujina.some(x=>!x.ozn)?' + '+tujina.filter(x=>!x.ozn).length:'')]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('');
-  $('sloji').innerHTML=[['tuj','Prazna v tujini'],['raz','Razkladi '+vsiP('razklad').length],['nak','Nakladi '+vsiP('naklad').length],['tovor','Tovori brez vozila']].map(([k,t])=>`<button data-s="${k}" aria-pressed="${sloj[k]}">${t}</button>`).join('')+'<button data-vse>Pokaži vse</button><button data-mere>Vozila in mere</button>';
+  $('filt').innerHTML=[['vsi','Vsa '+vozila.length],['vozi','Vozijo '+st('vozi')],['delo','Stojijo, imajo nalog '+st('delo')],['prost','Brez naloga '+st('prost')],['tuj','Samo prazna v tujini '+tujina.filter(x=>x.ozn).length+(tujina.some(x=>!x.ozn)?' + '+tujina.filter(x=>!x.ozn).length:'')]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('');
+  const xN=tujina.filter(x=>x.ozn).length,xD=tujina.length-xN,tN=tovori.length,izbF=$('filt').querySelector('[aria-pressed=true]');
+  $('sloji').innerHTML=[['tuj','Prazna v tujini '+xN+(xD?' + '+xD:'')],['nak','Nakladi '+vsiP('naklad').length],['raz','Razkladi '+vsiP('razklad').length],['tovor','Brez vozila '+tN]].map(([k,t])=>`<button data-s="${k}" aria-pressed="${sloj[k]}">${t}</button>`).join('')
+    +(filter!=='vsi'&&!vecO?`<button data-f="vsi" aria-pressed="true" title="Odstrani filter">${izbF?.textContent} ✕</button>`:'')+`<button data-vec aria-expanded="${vecO}" aria-controls="vec">${vecO?'Manj ▴':'Več ▾'}</button>`;$('vec').hidden=!vecO;
   const rang={vozi:0,delo:1,prost:2,star:3},vv=vidnaV().sort((a,b)=>(rang[a.stanje]-rang[b.stanje])||a.reg.localeCompare(b.reg)),tt=vidniT(),xx=vidnaX(),samo=filter==='tuj';
   $('seznam').innerHTML=(sloj.nak&&!samo?postH('naklad'):'')+(sloj.raz&&!samo?postH('razklad'):'')+cakH(vv)+cakRH(vv)+(oblika()[0]==='t'?tabele(vv,tt,xx,samo):(sloj.tuj||samo?`<h2>Prazna v tujini (${xx.filter(x=>x.ozn).length})${xx.some(x=>!x.ozn)?', drugi razkladi ('+xx.filter(x=>!x.ozn).length+')':''}</h2>`+(xx.map(x=>`<div class="vr"><button class="v${izb?.id===x.id?' izb':''}" data-x2="${esc(x.id)}"><span class="r"><i class="pika ${x.ozn?'bo':'ne'}"></i><b>${esc(x.cc.toUpperCase())} ${esc(krajX(x))}</b><span class="d">${x.zdaj?'zdaj':datX(x)}</span></span><small>${x.v?esc(x.v.reg+' '+x.v.ime):'brez vozila, '+esc(x.n.stevilka_naloga)}${x.v||!x.p?.popr?'':', termin popravljen'}${x.ozn?'':x.vmesni?', vmesni razklad':', neoznačen'}${x.rocno?', datum ročno popravljen':''}${dejPrazno(x)?(x.p.popr?', popravljen termin ':', po nalogu ')+datum(x.datum,x.cas):''}${x.geo?'':', ni na karti'}</small>${(z=>z?`<small class="zi">${z.l?trakZ(z):''}${esc(opisZ(z))}</small>`:'')(zasX(x))}</button><button class="odstr" data-zas="${esc(x.id)}">Zasedenost</button><button class="odstr" data-odstr="${esc(x.id)}" title="Že naloženo, odstrani s seznama">Odstrani</button></div>`).join('')||'<div class="prazno">Ni razkladov v tujini.</div>')+(skrita.length?`<button class="v" data-skrita><small>Odstranjena (${skrita.length}), pokaži</small></button>`:''):'')
   +(samo?'':`<h2>Vozila</h2>`)+(samo?'':vv.map(v=>`<button class="v${izb?.id===v.id?' izb':''}" data-v="${esc(v.id)}"><span class="r"><i class="pika ${v.stanje}"></i><b class="reg">${esc(v.reg)}</b><span>${esc(v.ime)}</span></span>${v.dop.length?`<span class="dop">${esc(opisDop(v))}</span>`:''}<small class="s1">${esc(opisStanja(v))}${v.g.lokacija?', '+esc(v.g.lokacija):''}</small><small class="s1">${v.nn.length?esc(opisNal(v)):'brez naloga od danes naprej'}</small>${v.nn.length?vrsticaPlana(v):''}${v.cakR.filter(p=>!v.nn.includes(p.nalog)).map(p=>`<small class="pozno">${esc(p.nalog.stevilka_naloga)} ${esc(p.kraj)}: je razloženo?</small>`).join('')}${(z=>z?`<small class="zi">${z.l?trakZ(z):''}${esc(opisZ(z))}</small>`:'')(zasX(vzX(v)))}</button>`).join('')||'<div class="prazno">Ni vozil za ta izbor.</div>')
@@ -995,7 +1025,7 @@ $('seznam').addEventListener('click',e=>{const h=e.target.closest('h2');if(h)pre
 $('seznam').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.tagName==='H2'){e.preventDefault();preklopi(e.target)}});
 document.querySelector('aside').addEventListener('click',e=>{
   const b=e.target.closest('button,tr.tv');if(!b)return;const d=b.dataset;
-  if(d.f){filter=d.f;risi();if(filter==='tuj')pokaziVse()}else if(d.razj)potrdiR([d.razj],true);else if(d.razn)potrdiR([d.razn],false);else if('razvse' in d)potrdiR(vidnaV().flatMap(v=>v.cakR.filter(p=>!rocnoR[p.id]).map(p=>p.id)),true);else if(d.nalj||d.naln){rocnoN[d.nalj||d.naln]=d.nalj?true:-Date.now();vShrambo('zemljevid_nalozeno',rocnoN);sestavi();risi();if(izb?.tip==='v')prikaziV();naloziPoti()}else if(d.zas){izberi('x',d.zas);if(!rac)$('zL')?.focus()}else if(d.odstr)odstrani(d.odstr);else if('skrita' in d)oknoSkrita();else if(d.x2)izberi('x',d.x2);else if(d.s){sloj[d.s]=!sloj[d.s];risi();if((d.s==='nak'||d.s==='raz')&&sloj[d.s]){const h=$('seznam').querySelector(`h2[data-razd="${d.s==='nak'?'Nakladi':'Razkladi'}"]`);$('seznam').scrollTop=h&&d.s==='raz'&&sloj.nak?h.nextElementSibling.offsetTop-$('seznam').offsetTop-h.offsetHeight:0;ob(vsiP(d.s==='nak'?'naklad':'razklad').map(x=>x.p.geo).filter(Boolean))}}else if('vse' in d)pokaziVse();else if('mere' in d)oknoMere();else if(d.v)izberi('v',d.v);else if(d.t)izberi('t',d.t);
+  if(d.f){filter=d.f;risi();if(filter==='tuj')pokaziVse()}else if(d.razj)potrdiR([d.razj],true);else if(d.razn)potrdiR([d.razn],false);else if('razvse' in d)potrdiR(vidnaV().flatMap(v=>v.cakR.filter(p=>!rocnoR[p.id]).map(p=>p.id)),true);else if(d.nalj||d.naln){rocnoN[d.nalj||d.naln]=d.nalj?true:-Date.now();vShrambo('zemljevid_nalozeno',rocnoN);sestavi();risi();if(izb?.tip==='v')prikaziV();naloziPoti()}else if(d.zas){izberi('x',d.zas);if(!rac)$('zL')?.focus()}else if(d.odstr)odstrani(d.odstr);else if('skrita' in d)oknoSkrita();else if(d.x2)izberi('x',d.x2);else if(d.s){sloj[d.s]=!sloj[d.s];risi();if((d.s==='nak'||d.s==='raz')&&sloj[d.s]){const h=$('seznam').querySelector(`h2[data-razd="${d.s==='nak'?'Nakladi':'Razkladi'}"]`);$('seznam').scrollTop=h&&d.s==='raz'&&sloj.nak?h.nextElementSibling.offsetTop-$('seznam').offsetTop-h.offsetHeight:0;ob(vsiP(d.s==='nak'?'naklad':'razklad').map(x=>x.p.geo).filter(Boolean))}}else if('vec' in d){vecO=!vecO;try{localStorage.setItem('zemljevid_vec',vecO?'1':'0')}catch{}risi();$('sloji').querySelector('[data-vec]').focus()}else if('vse' in d)pokaziVse();else if('mere' in d)oknoMere();else if(d.v)izberi('v',d.v);else if(d.t)izberi('t',d.t);
 });
 $('isci').addEventListener('input',risi);
 let gumbT;
@@ -1009,7 +1039,7 @@ $('osvezi').onclick=async()=>{
 const pod=$('pod');
 const okno=h=>{pod.innerHTML='<button class="x" data-x aria-label="Zapri">Zapri</button>'+h;pod.style.display='block';pod.scrollTop=0};
 function zapri(){izb=null;urejam='';rac=null;pot++;pod.style.display='none';narisiPot();risi()}
-pod.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if('x' in b.dataset)zapri();else if(b.dataset.odstr)odstrani(b.dataset.odstr);else if(b.dataset.vrni)vrni(b.dataset.vrni);else if('kop' in b.dataset)kopiraj(b);else if(b.dataset.dn)dodeli(b.dataset.dn);else if(b.dataset.odv)odvzemi(b.dataset.odv);
+pod.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if('x' in b.dataset)zapri();else if('priblizaj' in b.dataset){const g=mestoG;zapri();ob(g)}else if(b.dataset.odstr)odstrani(b.dataset.odstr);else if(b.dataset.vrni)vrni(b.dataset.vrni);else if('kop' in b.dataset)kopiraj(b);else if(b.dataset.dn)dodeli(b.dataset.dn);else if(b.dataset.odv)odvzemi(b.dataset.odv);
   else if(b.dataset.tnj||b.dataset.tnn){rocnoN[b.dataset.tnj||b.dataset.tnn]=b.dataset.tnj?true:-Date.now();vShrambo('zemljevid_nalozeno',rocnoN);poSpremembi(izb.id)}
   else if(b.dataset.trj||b.dataset.trn){const v=vozila.find(x=>x.id===izb.id),i=b.dataset.trj||b.dataset.trn,c=v.cakR.filter(p=>p.nalog.id===i),n=nalogi.find(x=>x.id===i);
     potrdiR((c.length?c:n?postanki(n).filter(p=>p.tip==='razklad'):[]).map(p=>p.id),!!b.dataset.trj)}
@@ -1031,7 +1061,26 @@ pod.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
 addEventListener('keydown',e=>{if(e.key==='Escape'&&pod.style.display==='block')zapri()});
 function skupina(n,l){
   if(rac){const x=l[0];return izberi(x.tip,x.id)}
-  okno(`<h3>${esc(n)}</h3>`+l.map(x=>`<button class="v" data-${x.tip==='x'?'x2':x.tip}="${esc(x.id)}"><b>${esc(x.a)}</b><small>${esc(x.b)}</small></button>`).join(''))}
+  okno(`<h3>${esc(n)}</h3>`+l.map(gumbS).join(''))}
+// ===== NALOG V TRANSAPP =====
+const TRANSAPP=location.protocol==='file:'?'https://transapp-ruddy.vercel.app/':'/';
+function odpriNalog(st){
+  if(self!==top&&location.protocol!=='file:')parent.postMessage({vrsta:'odpriNalog',stevilka:st},location.origin);
+  else window.open(TRANSAPP+'?nalog='+encodeURIComponent(st),'transapp');
+}
+const NALRE=/NAL-\d{4}-\d+/g;
+function poveziNaloge(k){       // vsaka številka naloga v seznamu in oknu postane povezava
+  const w=document.createTreeWalker(k,NodeFilter.SHOW_TEXT),l=[];
+  while(w.nextNode()){const t=w.currentNode;if(t.data.includes('NAL-')&&!t.parentElement.closest('.nalL,option,textarea,title'))l.push(t)}
+  for(const t of l){const f=document.createDocumentFragment();let od=0;
+    for(const m of t.data.matchAll(NALRE)){f.append(t.data.slice(od,m.index));const a=document.createElement('span');a.className='nalL';a.dataset.nalog=a.textContent=m[0];a.title='Odpri nalog v TransApp';
+      if(!t.parentElement.closest('button')){a.tabIndex=0;a.setAttribute('role','link')}f.append(a);od=m.index+m[0].length}
+    if(od){f.append(t.data.slice(od));t.replaceWith(f)}}
+}
+for(const k of [$('seznam'),pod])new MutationObserver(()=>poveziNaloge(k)).observe(k,{childList:true,subtree:true});
+addEventListener('click',e=>{const a=e.target.closest?.('.nalL');if(a){e.preventDefault();e.stopPropagation();odpriNalog(a.dataset.nalog)}},true);
+addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList?.contains('nalL')){e.preventDefault();odpriNalog(e.target.dataset.nalog)}});
+addEventListener('message',e=>{if(e.source===parent&&e.origin===location.origin&&e.data?.vrsta==='osvezi')nalozi().catch(()=>{})});
 let urejam='';
 const terminG=p=>p.dvor?'':urejam===p.id?`<span class="tf"><input type="date" id="tD" value="${esc(p.datum||'')}" aria-label="Datum"><input type="time" id="tC" value="${imaUro(p)?esc(p.cas.slice(0,5)):''}" aria-label="Ura"><button class="mali" data-tshr="${esc(p.id)}">Shrani</button><button class="mali" data-tpre>Prekliči</button></span>`
   :`<button class="mali" data-tur="${esc(p.id)}">Popravi termin</button>${p.popr?` <button class="mali" data-tnal="${esc(p.id)}">Kot v nalogu</button>`:''}`;
