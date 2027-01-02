@@ -254,7 +254,7 @@ const DEMO=[
 ];
 
 const LS="dispecar_v2";
-const VERZIJA="1.1.2027 b";
+const VERZIJA="2.1.2027 a";
 
 // ===== TRAJNE NASTAVITVE: zrcaljenje v bazo, da prezivijo menjavo racunalnika =====
 const TRAJNI=/^(opomin_|razkladi_|povp_|lead_|isk_|kalk_nast|prazna_rocno|ai_predloge_|tabela_)/;
@@ -641,6 +641,7 @@ function DispecarPlasca({naZemljevid}) {
   const [st,setSt]=useState(initState);
   const [tab,setTab]=useState("nalogi");
   const [javOdprt,setJavOdprt]=useState(false);
+  const javZapadlaMemo=useMemo(()=>javZapadla(st.nalogi),[st.nalogi]);
   const [gpsVozila,setGpsVozila]=useState([]);
   useEffect(()=>{
     let ustavi=false;
@@ -672,7 +673,24 @@ function DispecarPlasca({naZemljevid}) {
     const channel = supabase.channel(`dispatcher-${Math.random().toString(36).slice(2,10)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "nalogi" }, (payload) => {
         console.log("🔄 Realtime: nalogi", payload.eventType, payload.new?.stevilka_naloga || payload.old?.stevilka_naloga);
-        naložiPodatke();
+        // Namesto ponovnega branja vseh nalogov popravimo samo to vrstico.
+        // Polno osvezitev sprozimo zakasnjeno, kot varovalo.
+        try{
+          const vrsta=payload.eventType;
+          if(vrsta==="DELETE"){
+            const staraId=payload.old&&payload.old.id;
+            if(staraId)setSt(s=>({...s,nalogi:(s.nalogi||[]).filter(x=>x.id!==staraId)}));
+          } else if(payload.new&&payload.new.id){
+            const nov=mapNalog(payload.new);
+            setSt(s=>{
+              const seznam=s.nalogi||[];
+              const i=seznam.findIndex(x=>x.id===nov.id);
+              if(i<0)return {...s,nalogi:[nov,...seznam]};
+              const kopija=seznam.slice(); kopija[i]=nov;
+              return {...s,nalogi:kopija};
+            });
+          } else { osveziZamaknjeno(); }
+        }catch(e){ osveziZamaknjeno(); }
         if (payload.eventType === "UPDATE" && payload.new) {
           const stari = payload.old?.status;
           const nov = payload.new?.status;
@@ -685,7 +703,7 @@ function DispecarPlasca({naZemljevid}) {
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "cmr_dokumenti" }, (payload) => {
         console.log("📄 Realtime: nov CMR", payload.new);
-        naložiPodatke();
+        osveziZamaknjeno();
         showToast("📄 Voznik je naložil CMR!");
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "prosti_cmr" }, (payload) => {
@@ -717,12 +735,23 @@ function DispecarPlasca({naZemljevid}) {
     }catch(e){ showToast("❌ Javljanja ni bilo mogoče shraniti",true); }
   };
 
+  const _osvezCas=useRef(null);
+  const osveziZamaknjeno = () => {
+    try{ clearTimeout(_osvezCas.current); }catch(e){}
+    _osvezCas.current=setTimeout(()=>{ naložiPodatke(); },30000);
+  };
+
+  const _nalagam=useRef(false);
+  const _ponovi=useRef(false);
   const naložiPodatke = async () => {
+    // Ce branje ze tece, ga ne podvajamo - po koncu ga po potrebi ponovimo enkrat.
+    if(_nalagam.current){ _ponovi.current=true; return; }
+    _nalagam.current=true;
     setLoading(true);
     try {
       const [{ data: sbVozniki }, { data: nalogi }, { data: obracuni }, { data: racuni }] = await Promise.all([
         supabase.from('vozniki').select('*').eq('aktiven',true).order('priimek'),
-        supabase.from('nalogi').select('*, vozniki(id,ime,priimek,vozilo)').order('created_at',{ascending:false}),
+        supabase.from('nalogi').select('*').order('created_at',{ascending:false}),
         supabase.from('obracuni').select('*, vozniki(id,ime,priimek,vozilo)').order('created_at',{ascending:false}),
         supabase.from('racuni').select('*').order('created_at',{ascending:false}),
       ]);
@@ -749,7 +778,9 @@ function DispecarPlasca({naZemljevid}) {
     } catch(err) {
       console.error('Supabase napaka:', err);
     }
+    _nalagam.current=false;
     setLoading(false);
+    if(_ponovi.current){ _ponovi.current=false; setTimeout(()=>{ naložiPodatke(); },400); }
   };
 
   // POPRAVEK: naložiCMR z boljšim debug logom in pravim bucketom
@@ -1438,7 +1469,7 @@ if(editId){if(window.confirm("Posodobim nalog z novimi podatki?\n\nV redu = poso
         )}
         {(()=>{
 
-          const zap=javZapadla(st.nalogi);
+          const zap=javZapadlaMemo;
           const koliko=zap.reduce((a,x)=>a+x.cakajo.length,0);
           const resnih=zap.reduce((a,x)=>a+x.cakajo.filter(javResno).length,0);
           if(!koliko)return null;
@@ -2943,8 +2974,12 @@ let _nalogiQ=""; let _nalogiUI=null; function NalogiTab({nalogi,vozniki,onSelect
   const [odprte,setOdprte]=useState({});
   const [datumOd,setDatumOd]=useState("");
   const [datumDo,setDatumDo]=useState("");
-  const [obdobje,setObdobje]=useState("vse"); useLayoutEffect(()=>{if(_nalogiQ)setQ(_nalogiQ);if(_nalogiUI){setF(_nalogiUI.f);setSmerF(_nalogiUI.smerF);setGrupiranje(_nalogiUI.grupiranje);setOdprte(_nalogiUI.odprte);}},[]);useEffect(()=>{_nalogiUI={f,smerF,grupiranje,odprte};},[f,smerF,grupiranje,odprte]);
-  const list=nalogi.filter(n=>f==="vsi"||(f==="dodeljeni"?(!!n.voznikId&&n.status!=="za_fakturo"&&n.status!=="fakturirano"):f==="novi"?(!n.voznikId&&n.status!=="za_fakturo"&&n.status!=="fakturirano"):n.status===f)).filter(n=>smerF==="vse"||smerNaloga(n).kod===smerF).filter(n=>{
+  const [obdobje,setObdobje]=useState("vse");
+  const [koliko,setKoliko]=useState(60);
+  const [kljucFiltra,setKljucFiltra]=useState("");
+  const trenutniKljuc=[q,f,smerF,obdobje,datumOd,datumDo,grupiranje].join("|");
+  if(kljucFiltra!==trenutniKljuc){ setKljucFiltra(trenutniKljuc); setKoliko(60); } useLayoutEffect(()=>{if(_nalogiQ)setQ(_nalogiQ);if(_nalogiUI){setF(_nalogiUI.f);setSmerF(_nalogiUI.smerF);setGrupiranje(_nalogiUI.grupiranje);setOdprte(_nalogiUI.odprte);}},[]);useEffect(()=>{_nalogiUI={f,smerF,grupiranje,odprte};},[f,smerF,grupiranje,odprte]);
+  const list=useMemo(()=>nalogi.filter(n=>f==="vsi"||(f==="dodeljeni"?(!!n.voznikId&&n.status!=="za_fakturo"&&n.status!=="fakturirano"):f==="novi"?(!n.voznikId&&n.status!=="za_fakturo"&&n.status!=="fakturirano"):n.status===f)).filter(n=>smerF==="vse"||smerNaloga(n).kod===smerF).filter(n=>{
     if(datumOd&&!(n.nakDatum&&n.nakDatum>=datumOd))return false;
     if(datumDo&&!(n.nakDatum&&n.nakDatum<=datumDo))return false;
     return true;
@@ -2959,7 +2994,7 @@ let _nalogiQ=""; let _nalogiUI=null; function NalogiTab({nalogi,vozniki,onSelect
       n.navodila,n.kontaktEmail,v?.ime,v?.vozilo,...(Array.isArray(n.postanki)?n.postanki.map(p=>(p.firma||"")+" "+(p.kraj||"")+" "+(p.naslov||"")):[]),
     ];
     return polja.some(p=>String(p||"").toLowerCase().includes(qq));
-  });
+  }),[nalogi,vozniki,f,smerF,q,obdobje,datumOd,datumDo]);
 
   const tedenInfo=(dateStr)=>{
     const d=dateStr?new Date(dateStr):null;
@@ -2975,6 +3010,7 @@ let _nalogiQ=""; let _nalogiUI=null; function NalogiTab({nalogi,vozniki,onSelect
     const key=`${tmp.getUTCFullYear()}-W${String(week).padStart(2,"0")}`;
     return{key,label:`Teden ${week} · ${tmp.getUTCFullYear()}`,sub:`${ff(mon)} – ${ff(sun)}`,week,sort:key};
   };
+  const skupine=useMemo(()=>{
   let skupine=[];
   if(grupiranje==="tedni"){
     const map={};
@@ -2985,6 +3021,8 @@ let _nalogiQ=""; let _nalogiUI=null; function NalogiTab({nalogi,vozniki,onSelect
     list.forEach(n=>{const v=(vozniki||[]).find(x=>x.id===n.voznikId);const key=v?v.id:"_nedodeljeni";if(!map[key])map[key]={key,label:v?v.ime:"– Nedodeljeni",sub:v?v.vozilo:"",nalogi:[]};map[key].nalogi.push(n);});
     skupine=Object.values(map).sort((a,b)=>a.label.localeCompare(b.label));
   }
+  return skupine;
+  },[list,grupiranje,vozniki]);
   const toggleSkupina=(k)=>setOdprte(p=>({...p,[k]:!p[k]}));
 
   return(<div>
@@ -3021,7 +3059,14 @@ let _nalogiQ=""; let _nalogiUI=null; function NalogiTab({nalogi,vozniki,onSelect
       </div>
     </div>
     {list.length===0&&<div style={s.empty}>Ni nalogov.</div>}
-    {grupiranje==="seznam"&&list.map(n=><NC key={n.id} onPotrdi={onPotrdi} showToast={showToast} n={n} vozniki={vozniki} onClick={()=>onSelect(n)} onEdit={onEdit} onDelete={onDelete} onAssign={onAssign} onKopiraj={onKopiraj} onZaFakturo={onZaFakturo} onFakturirano={onFakturirano} onVrni={onVrni}/>)}
+    {grupiranje==="seznam"&&list.slice(0,koliko).map(n=><NC key={n.id} onPotrdi={onPotrdi} showToast={showToast} n={n} vozniki={vozniki} onClick={()=>onSelect(n)} onEdit={onEdit} onDelete={onDelete} onAssign={onAssign} onKopiraj={onKopiraj} onZaFakturo={onZaFakturo} onFakturirano={onFakturirano} onVrni={onVrni}/>)}
+    {grupiranje==="seznam"&&list.length>koliko&&(
+      <div style={{textAlign:"center",margin:"6px 0 14px"}}>
+        <button onClick={()=>setKoliko(k=>k+120)} style={{background:"#fff",border:"1.5px solid #cbd5e1",color:"#334155",borderRadius:10,padding:"10px 20px",fontSize:13,fontWeight:700,cursor:"pointer"}}>
+          {"Pokaži še ("+(list.length-koliko)+" preostalih)"}
+        </button>
+      </div>
+    )}
     {grupiranje!=="seznam"&&skupine.map(g=>{
       const odprt=odprte[g.key];
       const jeVoznik=grupiranje==="vozniki";
